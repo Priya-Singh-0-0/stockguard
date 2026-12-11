@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: stockguard-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-stockguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stockguard}
+      POSTGRES_DB: ${POSTGRES_DB:-stockguard}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-stockguard} -d ${POSTGRES_DB:-stockguard}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: stockguard-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stockguard-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      LOG_LEVEL: info
+      DATABASE_URL: postgres://${POSTGRES_USER:-stockguard}:${POSTGRES_PASSWORD:-stockguard}@postgres:5432/${POSTGRES_DB:-stockguard}
+      PG_POOL_MAX: 20
+      PG_IDLE_TIMEOUT_MS: 30000
+      PG_CONNECTION_TIMEOUT_MS: 5000
+      REDIS_URL: redis://redis:6379
+      RATE_LIMIT_WINDOW_SEC: 60
+      RATE_LIMIT_MAX_REQUESTS: 100
+      IDEMPOTENCY_TTL_SEC: 86400
+      PAYMENT_TIMEOUT_MS: 2000
+      CIRCUIT_BREAKER_FAILURE_THRESHOLD: 5
+      CIRCUIT_BREAKER_RESET_TIMEOUT_MS: 10000
+    ports:
+      - "3000:3000"
+    command: ["sh", "-c", "node dist/db/migrate.js && node dist/db/seed.js && node dist/server.js"]
+
+volumes:
+  pgdata:
+  redisdata:
