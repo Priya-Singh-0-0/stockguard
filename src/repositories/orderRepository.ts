@@ -161,7 +161,9 @@ export const orderRepository = {
   ): Promise<Order | null> {
     const db = client ?? pool;
     const orderRes = await db.query<OrderRow>(
-      `SELECT ${ORDER_COLUMNS} FROM orders WHERE idempotency_key = $1`,
+      `SELECT ${ORDER_COLUMNS}
+       FROM orders
+       WHERE idempotency_key = $1 AND status IN ('PENDING', 'CONFIRMED')`,
       [idempotencyKey],
     );
     const orderRow = orderRes.rows[0];

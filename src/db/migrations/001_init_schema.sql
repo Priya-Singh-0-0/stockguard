@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS products (
 
 CREATE TABLE IF NOT EXISTS orders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  idempotency_key VARCHAR(128) UNIQUE,
+  idempotency_key VARCHAR(128),
   customer_id VARCHAR(128) NOT NULL,
   status VARCHAR(32) NOT NULL CHECK (status IN ('PENDING', 'CONFIRMED', 'PAYMENT_FAILED', 'CANCELLED')),
   total_cents INTEGER NOT NULL CHECK (total_cents >= 0),
@@ -26,6 +26,12 @@ CREATE TABLE IF NOT EXISTS orders (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Enforce DB-level idempotency only for active/confirmed orders so transient
+-- PAYMENT_FAILED attempts remain auditable while allowing safe retries.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_active_idempotency_key
+  ON orders(idempotency_key)
+  WHERE idempotency_key IS NOT NULL AND status IN ('PENDING', 'CONFIRMED');
 
 CREATE TABLE IF NOT EXISTS order_items (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
